@@ -55,7 +55,38 @@ export type RationDesk = {
 
 /** Hides the middle of a CNIC: "42101-1234567-1" becomes "42101-*******-1". */
 export function maskCnic(cnic: string): string {
-  throw new Error("Not built yet");
+  const parts = cnic.split("-");
+  if (parts.length !== 3) return cnic;
+  return `${parts[0]}-*******-${parts[2]}`;
+}
+
+type InternalState = {
+  families: Family[];
+  stock: Record<Item, number>;
+  distributions: unknown[];
+  lastSlip: number;
+};
+
+function createEmptyStock(): Record<Item, number> {
+  return { flour: 0, rice: 0, sugar: 0, oil: 0, daal: 0 };
+}
+
+function cloneState(saved?: DeskData): InternalState {
+  if (!saved || typeof saved !== "object") {
+    return {
+      families: [],
+      stock: createEmptyStock(),
+      distributions: [],
+      lastSlip: 0,
+    };
+  }
+  const s = saved as Partial<InternalState>;
+  return {
+    families: Array.isArray(s.families) ? s.families.map((f) => ({ ...f })) : [],
+    stock: { ...createEmptyStock(), ...(s.stock ?? {}) },
+    distributions: Array.isArray(s.distributions) ? [...s.distributions] : [],
+    lastSlip: typeof s.lastSlip === "number" ? s.lastSlip : 0,
+  };
 }
 
 /**
@@ -63,5 +94,33 @@ export function maskCnic(cnic: string): string {
  * Each desk keeps its own data: two desks never share families, stock or slips.
  */
 export function createRationDesk(saved?: DeskData): RationDesk {
-  throw new Error("Not built yet");
+  const state = cloneState(saved);
+
+  return {
+    registerFamily(): Result<{ status: Status }> {
+      throw new Error("Not built yet");
+    },
+    getFamily(cnic: string): Family | undefined {
+      const found = state.families.find((f) => f.cnic === cnic);
+      return found ? { ...found } : undefined;
+    },
+    addStock(): Result {
+      throw new Error("Not built yet");
+    },
+    getStock(): Record<Item, number> {
+      return { ...state.stock };
+    },
+    getLowStockItems(): Item[] {
+      throw new Error("Not built yet");
+    },
+    distribute(): Result<{ slip: string; package: Record<Item, number> }> {
+      throw new Error("Not built yet");
+    },
+    getMonthlyReport(): MonthlyReport {
+      throw new Error("Not built yet");
+    },
+    getData(): DeskData {
+      return cloneState(state);
+    },
+  };
 }
