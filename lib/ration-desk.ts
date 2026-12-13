@@ -120,6 +120,12 @@ function validateFamilyInput(
   return null;
 }
 
+function calculateEligibility(income: number, members: number): Status {
+  if (income <= 8000 * members) return "eligible";
+  if (income <= 12000 * members) return "review";
+  return "not_eligible";
+}
+
 /**
  * Makes a desk. With saved data (from getData), it continues from that data.
  * Each desk keeps its own data: two desks never share families, stock or slips.
@@ -134,7 +140,7 @@ export function createRationDesk(saved?: DeskData): RationDesk {
         return { ok: false, error };
       }
 
-      const status: Status = "eligible";
+      const status = calculateEligibility(input.income, input.members);
       state.families.push({ ...input, name: input.name.trim(), status });
       return { ok: true, status };
     },
