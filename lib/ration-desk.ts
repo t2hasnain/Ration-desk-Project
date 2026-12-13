@@ -89,6 +89,37 @@ function cloneState(saved?: DeskData): InternalState {
   };
 }
 
+const CNIC_PATTERN = /^\d{5}-\d{7}-\d$/;
+const PHONE_PATTERN = /^03\d{9}$/;
+
+function validateFamilyInput(
+  input: FamilyInput,
+  existingFamilies: Family[]
+): string | null {
+  if (!input.name || input.name.trim().length === 0) {
+    return "Head of family name is required.";
+  }
+  if (!CNIC_PATTERN.test(input.cnic)) {
+    return "CNIC must match 5 digits, dash, 7 digits, dash, 1 digit (e.g. 42101-1234567-1).";
+  }
+  if (!PHONE_PATTERN.test(input.phone)) {
+    return "Phone must be 11 digits starting with 03 (e.g. 03001234567).";
+  }
+  if (!AREAS.includes(input.area as Area)) {
+    return `Area must be one of: ${AREAS.join(", ")}.`;
+  }
+  if (!Number.isInteger(input.members) || input.members < 1 || input.members > 20) {
+    return "Family members must be a whole number from 1 to 20.";
+  }
+  if (!Number.isInteger(input.income) || input.income < 0) {
+    return "Monthly income must be a whole number of rupees (0 or more).";
+  }
+  if (existingFamilies.some((f) => f.cnic === input.cnic)) {
+    return "A family with this CNIC is already registered.";
+  }
+  return null;
+}
+
 /**
  * Makes a desk. With saved data (from getData), it continues from that data.
  * Each desk keeps its own data: two desks never share families, stock or slips.
@@ -97,8 +128,15 @@ export function createRationDesk(saved?: DeskData): RationDesk {
   const state = cloneState(saved);
 
   return {
-    registerFamily(): Result<{ status: Status }> {
-      throw new Error("Not built yet");
+    registerFamily(input: FamilyInput): Result<{ status: Status }> {
+      const error = validateFamilyInput(input, state.families);
+      if (error) {
+        return { ok: false, error };
+      }
+
+      const status: Status = "eligible";
+      state.families.push({ ...input, name: input.name.trim(), status });
+      return { ok: true, status };
     },
     getFamily(cnic: string): Family | undefined {
       const found = state.families.find((f) => f.cnic === cnic);
