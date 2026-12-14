@@ -62,7 +62,19 @@ export async function POST(request: Request) {
         );
       }
 
-      const { data, error } = await supabase.auth.signUp({ email, password });
+      const forwardedHost = request.headers.get("x-forwarded-host");
+      const forwardedProto = request.headers.get("x-forwarded-proto") || "https";
+      const origin =
+        process.env.NEXT_PUBLIC_SITE_URL?.replace(/\/$/, "") ||
+        (forwardedHost ? `${forwardedProto}://${forwardedHost}` : new URL(request.url).origin);
+
+      const { data, error } = await supabase.auth.signUp({
+        email,
+        password,
+        options: {
+          emailRedirectTo: `${origin}/auth/callback`,
+        },
+      });
       if (error) {
         return NextResponse.json({ ok: false, error: error.message }, { status: 400 });
       }
