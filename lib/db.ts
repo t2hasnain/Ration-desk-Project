@@ -345,3 +345,33 @@ export async function resolveFamilyCnicById(familyId: number): Promise<string | 
   if (error) throw new Error(error.message);
   return data?.cnic ?? null;
 }
+
+/** Loads a single family row by ID for server-side approval checks. */
+export async function getFamilyRowById(familyId: number): Promise<FamilyRow | null> {
+  const supabase = getSupabaseAdmin();
+  const { data, error } = await supabase
+    .from("families")
+    .select("*")
+    .eq("id", familyId)
+    .maybeSingle();
+  if (error) throw new Error(error.message);
+  return (data as FamilyRow | null) ?? null;
+}
+
+/** Marks a "review" family as "eligible" and records the approving supervisor. */
+export async function markFamilyApprovedInDb(
+  familyId: number,
+  approvedBy: string
+): Promise<void> {
+  const supabase = getSupabaseAdmin();
+  const { error } = await supabase
+    .from("families")
+    .update({
+      status: "eligible",
+      approved_by: approvedBy,
+      approved_at: new Date().toISOString(),
+    })
+    .eq("id", familyId)
+    .eq("status", "review");
+  if (error) throw new Error(error.message);
+}

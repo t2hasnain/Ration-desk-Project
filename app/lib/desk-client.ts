@@ -64,3 +64,33 @@ export async function apiDistribute(payload: {
   });
   return res.json();
 }
+
+export type StaffUser = {
+  email: string;
+  role: "supervisor" | "volunteer";
+};
+
+export async function fetchCurrentUser(): Promise<StaffUser | null> {
+  try {
+    const res = await fetch("/api/auth", { cache: "no-store" });
+    const data = await res.json();
+    return data.user ?? null;
+  } catch {
+    return null;
+  }
+}
+
+export async function apiApproveFamily(
+  familyId: number,
+  month: string
+): Promise<
+  | { ok: true; approvedBy: string; snapshot: DeskSnapshot }
+  | { ok: false; error: string }
+> {
+  const res = await fetch("/api/desk/approve", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ familyId, month }),
+  });
+  return res.json();
+}

@@ -7,6 +7,7 @@ import {
   registerFamilyWithRepo,
   resolveFamilyCnicById,
 } from "@/lib/db";
+import { getAuthenticatedStaff } from "@/lib/supabase-auth";
 
 export const dynamic = "force-dynamic";
 
@@ -17,6 +18,13 @@ function defaultMonth(): string {
 
 export async function GET(request: Request) {
   try {
+    const staff = await getAuthenticatedStaff();
+    if (!staff) {
+      return NextResponse.json(
+        { ok: false, error: "Sign in is required." },
+        { status: 401 }
+      );
+    }
     const { searchParams } = new URL(request.url);
     const month = searchParams.get("month") || defaultMonth();
     const snapshot = await loadDeskSnapshot(month);
@@ -29,6 +37,13 @@ export async function GET(request: Request) {
 
 export async function POST(request: Request) {
   try {
+    const staff = await getAuthenticatedStaff();
+    if (!staff) {
+      return NextResponse.json(
+        { ok: false, error: "Sign in is required." },
+        { status: 401 }
+      );
+    }
     const body = await request.json();
     const repo = createSupabaseRepository();
 

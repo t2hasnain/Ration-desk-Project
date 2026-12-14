@@ -1,7 +1,7 @@
 # Spec: Staff sign-in and supervisor approval roles
 
 - Feature: 06 Login and roles (Level 3)
-- Status: Checked
+- Status: Done
 <!-- Draft = being written. Checked = you checked it against the brief. Done = merged. -->
 
 > A spec says WHAT and WHY. Do not write code, file names or libraries here.

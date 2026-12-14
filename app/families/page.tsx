@@ -5,9 +5,12 @@ import { useEffect, useState } from "react";
 import { AREAS, type Status } from "@/lib/ration-desk";
 import type { PublicFamily } from "@/lib/db";
 import {
+  apiApproveFamily,
   apiRegisterFamily,
+  fetchCurrentUser,
   fetchDeskSnapshot,
   getCurrentMonth,
+  type StaffUser,
 } from "@/app/lib/desk-client";
 
 function formatStatus(status: Status): string {
@@ -17,6 +20,8 @@ function formatStatus(status: Status): string {
 
 export default function FamiliesPage() {
   const [families, setFamilies] = useState<PublicFamily[]>([]);
+  const [user, setUser] = useState<StaffUser | null>(null);
+  const [approvingId, setApprovingId] = useState<number | null>(null);
   const [month, setMonth] = useState("");
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -34,6 +39,7 @@ export default function FamiliesPage() {
   useEffect(() => {
     const m = getCurrentMonth();
     setMonth(m);
+    fetchCurrentUser().then(setUser);
     fetchDeskSnapshot(m)
       .then((res) => {
         if (res.ok) setFamilies(res.snapshot.families);
@@ -77,6 +83,27 @@ export default function FamiliesPage() {
       setFeedback({ ok: false, text: "Could not save family. Please try again." });
     } finally {
       setSaving(false);
+    }
+  }
+
+  async function handleApprove(familyId: number) {
+    setApprovingId(familyId);
+    setFeedback(null);
+    try {
+      const res = await apiApproveFamily(familyId, month || getCurrentMonth());
+      if (!res.ok) {
+        setFeedback({ ok: false, text: res.error });
+        return;
+      }
+      setFamilies(res.snapshot.families);
+      setFeedback({
+        ok: true,
+        text: `Family approved as eligible by ${res.approvedBy}.`,
+      });
+    } catch {
+      setFeedback({ ok: false, text: "Could not approve family." });
+    } finally {
+      setApprovingId(null);
     }
   }
 
@@ -309,6 +336,16 @@ export default function FamiliesPage() {
                         >
                           Give ration
                         </Link>
+                      ) : family.status === "review" && user?.role === "supervisor" ? (
+                        <button
+                          type="button"
+                          className="btn-primary"
+                          style={{ padding: "5px 10px", fontSize: "0.82rem" }}
+                          disabled={approvingId === family.id}
+                          onClick={() => handleApprove(family.id)}
+                        >
+                          {approvingId === family.id ? "Approving..." : "Approve"}
+                        </button>
                       ) : (
                         <span style={{ color: "var(--muted)", fontSize: "0.85rem" }}>—</span>
                       )}
