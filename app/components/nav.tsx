@@ -1,7 +1,32 @@
+"use client";
+
 import Link from "next/link";
+import { usePathname, useRouter } from "next/navigation";
+import { useEffect, useState } from "react";
+import { fetchCurrentUser, type StaffUser } from "@/app/lib/desk-client";
 import { ThemeToggle } from "./theme-toggle";
 
 export function Nav() {
+  const pathname = usePathname();
+  const router = useRouter();
+  const [user, setUser] = useState<StaffUser | null>(null);
+  const isAuthPage = pathname === "/login" || pathname === "/signup";
+
+  useEffect(() => {
+    fetchCurrentUser().then(setUser);
+  }, [pathname]);
+
+  async function handleSignOut() {
+    await fetch("/api/auth", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action: "signout" }),
+    });
+    setUser(null);
+    router.push("/login");
+    router.refresh();
+  }
+
   return (
     <header
       style={{
@@ -38,12 +63,29 @@ export function Nav() {
 
       <nav
         aria-label="Main navigation"
-        style={{ display: "flex", alignItems: "center", gap: "18px", flexWrap: "wrap" }}
+        style={{ display: "flex", alignItems: "center", gap: "16px", flexWrap: "wrap" }}
       >
-        <Link href="/families">Families</Link>
-        <Link href="/stock">Stock</Link>
-        <Link href="/distribute">Distribute</Link>
-        <Link href="/report">Report</Link>
+        {!isAuthPage && (
+          <>
+            <Link href="/families">Families</Link>
+            <Link href="/stock">Stock</Link>
+            <Link href="/distribute">Distribute</Link>
+            <Link href="/report">Report</Link>
+          </>
+        )}
+
+        {user && (
+          <span style={{ fontSize: "0.82rem", color: "var(--muted)" }}>
+            {user.email} (<strong>{user.role === "supervisor" ? "Supervisor" : "Volunteer"}</strong>)
+          </span>
+        )}
+
+        {user && (
+          <button type="button" className="btn-outline" onClick={handleSignOut}>
+            Sign out
+          </button>
+        )}
+
         <ThemeToggle />
       </nav>
     </header>
