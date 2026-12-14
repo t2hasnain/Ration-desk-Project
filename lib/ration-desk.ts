@@ -60,10 +60,20 @@ export function maskCnic(cnic: string): string {
   return `${parts[0]}-*******-${parts[2]}`;
 }
 
+type Distribution = {
+  slip: string;
+  cnic: string;
+  date: string;
+  month: string;
+  area: string;
+  packageSize: "Small" | "Large";
+  package: Record<Item, number>;
+};
+
 type InternalState = {
   families: Family[];
   stock: Record<Item, number>;
-  distributions: unknown[];
+  distributions: Distribution[];
   lastSlip: number;
 };
 
@@ -105,6 +115,7 @@ function cloneState(saved?: DeskData): InternalState {
 }
 
 const CNIC_PATTERN = /^\d{5}-\d{7}-\d$/;
+const DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
 const PHONE_PATTERN = /^03\d{9}$/;
 
 function validateFamilyInput(
@@ -179,8 +190,49 @@ export function createRationDesk(saved?: DeskData): RationDesk {
     getLowStockItems(): Item[] {
       return ITEMS.filter((item) => state.stock[item] < LOW_STOCK_LIMITS[item]);
     },
-    distribute(): Result<{ slip: string; package: Record<Item, number> }> {
-      throw new Error("Not built yet");
+    distribute(
+      cnic: string,
+      date: string
+    ): Result<{ slip: string; package: Record<Item, number> }> {
+      if (!DATE_PATTERN.test(date) || Number.isNaN(Date.parse(date))) {
+        return { ok: false, error: "Date must look like 2026-12-14." };
+      }
+      const family = state.families.find((f) => f.cnic === cnic);
+      if (!family) {
+        return { ok: false, error: "This CNIC is not registered." };
+      }
+      if (family.status === "review") {
+        return { ok: false, error: "This family is under review and cannot get ration yet." };
+      }
+      if (family.status === "not_eligible") {
+        return { ok: false, error: "This family is not eligible for ration." };
+      }
+      const month = date.slice(0, 7);
+      if (state.distributions.some((d) => d.cnic === cnic && d.month === month)) {
+        return { ok: false, error: `This family already received ration in ${month}.` };
+      }
+      const packageSize = family.members <= 4 ? "Small" : "Large";
+      const pack = { ...(packageSize === "Small" ? SMALL_PACKAGE : LARGE_PACKAGE) };
+      const short = ITEMS.filter((item) => state.stock[item] < pack[item]);
+      if (short.length > 0) {
+        return { ok: false, error: `Not enough stock for: ${short.join(", ")}.` };
+      }
+
+      for (const item of ITEMS) {
+        state.stock[item] -= pack[item];
+      }
+      state.lastSlip += 1;
+      const slip = `SLIP-${String(state.lastSlip).padStart(4, "0")}`;
+      state.distributions.push({
+        slip,
+        cnic,
+        date,
+        month,
+        area: family.area,
+        packageSize,
+        package: pack,
+      });
+      return { ok: true, slip, package: { ...pack } };
     },
     getMonthlyReport(): MonthlyReport {
       throw new Error("Not built yet");
