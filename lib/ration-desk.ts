@@ -67,6 +67,21 @@ type InternalState = {
   lastSlip: number;
 };
 
+/** Monthly ration package for families of 1 to 4 members (R13). */
+export const SMALL_PACKAGE: Record<Item, number> = { flour: 10, rice: 5, sugar: 2, oil: 2, daal: 2 };
+
+/** Monthly ration package for families of 5 or more members (R13). */
+export const LARGE_PACKAGE: Record<Item, number> = { flour: 20, rice: 10, sugar: 4, oil: 4, daal: 4 };
+
+/** An item is running low when stock is below 2 Large packages (R14). */
+export const LOW_STOCK_LIMITS: Record<Item, number> = {
+  flour: LARGE_PACKAGE.flour * 2,
+  rice: LARGE_PACKAGE.rice * 2,
+  sugar: LARGE_PACKAGE.sugar * 2,
+  oil: LARGE_PACKAGE.oil * 2,
+  daal: LARGE_PACKAGE.daal * 2,
+};
+
 function createEmptyStock(): Record<Item, number> {
   return { flour: 0, rice: 0, sugar: 0, oil: 0, daal: 0 };
 }
@@ -148,14 +163,21 @@ export function createRationDesk(saved?: DeskData): RationDesk {
       const found = state.families.find((f) => f.cnic === cnic);
       return found ? { ...found } : undefined;
     },
-    addStock(): Result {
-      throw new Error("Not built yet");
+    addStock(item: string, quantity: number): Result {
+      if (!ITEMS.includes(item as Item)) {
+        return { ok: false, error: `Unknown item. Choose one of: ${ITEMS.join(", ")}.` };
+      }
+      if (!Number.isInteger(quantity) || quantity <= 0) {
+        return { ok: false, error: "Quantity must be a whole number above 0." };
+      }
+      state.stock[item as Item] += quantity;
+      return { ok: true };
     },
     getStock(): Record<Item, number> {
       return { ...state.stock };
     },
     getLowStockItems(): Item[] {
-      throw new Error("Not built yet");
+      return ITEMS.filter((item) => state.stock[item] < LOW_STOCK_LIMITS[item]);
     },
     distribute(): Result<{ slip: string; package: Record<Item, number> }> {
       throw new Error("Not built yet");
