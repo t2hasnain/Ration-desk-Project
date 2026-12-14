@@ -234,8 +234,21 @@ export function createRationDesk(saved?: DeskData): RationDesk {
       });
       return { ok: true, slip, package: { ...pack } };
     },
-    getMonthlyReport(): MonthlyReport {
-      throw new Error("Not built yet");
+    getMonthlyReport(month: string): MonthlyReport {
+      const inMonth = state.distributions.filter((d) => d.month === month);
+      const byArea = Object.fromEntries(AREAS.map((a) => [a, 0])) as Record<Area, number>;
+      const stockUsed = createEmptyStock();
+      for (const d of inMonth) {
+        byArea[d.area as Area] += 1;
+        for (const item of ITEMS) {
+          stockUsed[item] += d.package[item];
+        }
+      }
+      const servedCnics = new Set(inMonth.map((d) => d.cnic));
+      const notServed = state.families
+        .filter((f) => f.status === "eligible" && !servedCnics.has(f.cnic))
+        .map((f) => f.cnic);
+      return { familiesServed: servedCnics.size, byArea, stockUsed, notServed };
     },
     getData(): DeskData {
       return cloneState(state);
