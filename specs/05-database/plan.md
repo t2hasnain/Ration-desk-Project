@@ -81,7 +81,11 @@ ON CONFLICT (id) DO NOTHING;
 | `distributeInDb(cnic, date)` | `cnic: string`, `date: string` | Runs `desk.distribute(cnic, date)`; writes `distributions`, `stock`, and `desk_meta.last_slip` only if `ok: true` | D1, D2, D3, D4 |
 
 ## 5. Screens
-- All four existing screens (`/families`, `/stock`, `/distribute`, `/report`) keep their exact UI, forms, masked CNICs, and CSV export, now backed by `/api/desk` (Supabase Postgres) with loading and clear error states so opening the Vercel link on two separate devices displays identical live data.
+- All four existing screens (`/families`, `/stock`, `/distribute`, `/report`) keep their monochrome `Poppins` design and masked CNICs (`R9`), now backed by `/api/desk` (Supabase Postgres) with disable-while-saving buttons and clear loading/error states:
+  - **Families (`/families`):** Adds status filter pills (`All`, `Eligible`, `Review`, `Not eligible`), a `"This month"` column showing `Served (SLIP-XXXX)` or `Not served`, and a **Give ration** button for unserved eligible families redirecting to `/distribute?family=<id>` (using database row `id`, never full CNIC in the URL).
+  - **Stock (`/stock`):** Adds a package capacity indicator showing how many Small or Large packages current stock can serve.
+  - **Distribution (`/distribute`):** Adds a searchable family picker (search by name, area, or masked CNIC; displays Name · Masked CNIC · Area · Members/Package · Status without exposing full CNIC), pre-selects `?family=<id>` when arriving from `/families`, keeps the manual CNIC input box (for `R17` testing and direct entry), and shows a Recent Slips table for the current month with a **View slip** button.
+  - **Report (`/report`):** Loads live Supabase monthly report data and exports Excel-compatible masked CSV.
 
 ## 6. Test plan
 | Test name | Checks criterion | Test file |

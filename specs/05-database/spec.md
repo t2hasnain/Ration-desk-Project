@@ -1,7 +1,7 @@
 # Spec: Persist welfare desk records in a shared cloud database
 
 - Feature: 05 Database (Level 2)
-- Status: Checked
+- Status: Done
 <!-- Draft = being written. Checked = you checked it against the brief. Done = merged. -->
 
 > A spec says WHAT and WHY. Do not write code, file names or libraries here.
@@ -20,6 +20,8 @@ When data lives only inside a single browser, two volunteers sitting at differen
 - D3: Every existing business rule (`R1` to `R26`) must be enforced on the server before writing to the database; any refused registration, stock addition, or ration distribution must write nothing to any database table.
 - D4: Giving ration must update the reduced stock quantities, the new distribution record, and the incremented slip counter together so stock and slip numbers never get out of sync.
 - D5: All business rules must remain completely independent of the database so automated rule checks still run and pass when no database connection is configured.
+- D6: On the Families screen, volunteers see each family's status for the current month (whether ration was already received with its slip number, or a quick **Give ration** shortcut for unserved eligible families) and can filter by status, without ever exposing full CNICs in the page or URL.
+- D7: On the Distribution screen, volunteers can either search and pick a registered family by name, area, or masked CNIC (showing area, member count, package size, and status while keeping the full CNIC hidden) or type a CNIC manually, and can view recent slips issued this month.
 
 ## 4. Acceptance criteria
 - D1-a: Given 2 registered families (`"Rashid Ali"` and `"Sana Bibi"`), stock balances (`50` flour, `30` rice, `10` sugar, `10` oil, `10` daal), 1 completed distribution (`"SLIP-0001"` on `"2026-12-14"`), and last slip counter `1` stored as structured table rows, when the server loads desk state from those rows, then all families in registration order, all 5 stock amounts, the distribution history, and the next slip number (`"SLIP-0002"`) match identically.
@@ -48,3 +50,4 @@ When data lives only inside a single browser, two volunteers sitting at differen
 
 ## 8. Change log
 - v1 (2026-12-12): first version (Supabase PostgreSQL cloud persistence)
+- v2 (2026-12-14): added current-month ration status/shortcut on Families, searchable masked family picker and recent slips on Distribution, and package capacity indicator on Stock

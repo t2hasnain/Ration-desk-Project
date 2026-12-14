@@ -1,14 +1,8 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import {
-  ITEMS,
-  LARGE_PACKAGE,
-  SMALL_PACKAGE,
-  createRationDesk,
-  type Item,
-} from "@/lib/ration-desk";
-import { loadDeskData, saveDeskData } from "@/app/lib/storage";
+import { ITEMS, LARGE_PACKAGE, SMALL_PACKAGE, type Item } from "@/lib/ration-desk";
+import { apiAddStock, fetchDeskSnapshot, getCurrentMonth } from "@/app/lib/desk-client";
 
 const UNITS: Record<Item, string> = {
   flour: "kg",
@@ -22,38 +16,56 @@ function label(item: string): string {
   return item.charAt(0).toUpperCase() + item.slice(1);
 }
 
+function packageCapacity(stock: Record<Item, number>, pkg: Record<Item, number>): number {
+  return Math.min(...ITEMS.map((item) => Math.floor(stock[item] / pkg[item])));
+}
+
 export default function StockPage() {
   const [stock, setStock] = useState<Record<Item, number> | null>(null);
   const [low, setLow] = useState<Item[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
   const [item, setItem] = useState<string>(ITEMS[0]);
   const [quantity, setQuantity] = useState("50");
   const [feedback, setFeedback] = useState<{ ok: boolean; text: string } | null>(null);
 
-  function refresh() {
-    const desk = createRationDesk(loadDeskData());
-    setStock(desk.getStock());
-    setLow(desk.getLowStockItems());
-  }
-
   useEffect(() => {
-    refresh();
+    fetchDeskSnapshot(getCurrentMonth())
+      .then((res) => {
+        if (res.ok) {
+          setStock(res.snapshot.stock);
+          setLow(res.snapshot.lowStock);
+        } else {
+          setFeedback({ ok: false, text: res.error });
+        }
+      })
+      .catch(() => setFeedback({ ok: false, text: "Could not load stock." }))
+      .finally(() => setLoading(false));
   }, []);
 
-  function handleSubmit(e: React.FormEvent) {
+  async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
-    const desk = createRationDesk(loadDeskData());
-    const result = desk.addStock(item, Number(quantity));
+    setSaving(true);
+    setFeedback(null);
+    try {
+      const result = await apiAddStock(item, Number(quantity), getCurrentMonth());
+      if (!result.ok) {
+        setFeedback({ ok: false, text: result.error });
+        return;
+      }
 
-    if (!result.ok) {
-      setFeedback({ ok: false, text: result.error });
-      return;
+      setStock(result.snapshot.stock);
+      setLow(result.snapshot.lowStock);
+      setFeedback({ ok: true, text: `Added ${quantity} ${UNITS[item as Item]} of ${item}.` });
+    } catch {
+      setFeedback({ ok: false, text: "Could not add stock. Please try again." });
+    } finally {
+      setSaving(false);
     }
-
-    saveDeskData(desk.getData());
-    setStock(desk.getStock());
-    setLow(desk.getLowStockItems());
-    setFeedback({ ok: true, text: `Added ${quantity} ${UNITS[item as Item]} of ${item}.` });
   }
+
+  const smallCap = stock ? packageCapacity(stock, SMALL_PACKAGE) : 0;
+  const largeCap = stock ? packageCapacity(stock, LARGE_PACKAGE) : 0;
 
   return (
     <main>
@@ -113,35 +125,55 @@ export default function StockPage() {
           </label>
 
           <div>
-            <button type="submit" className="btn-primary">
-              Add stock
+            <button type="submit" className="btn-primary" disabled={saving}>
+              {saving ? "Saving..." : "Add stock"}
             </button>
           </div>
         </form>
       </section>
 
       <section className="card">
-        <h2 style={{ marginTop: 0, fontSize: "1.1rem" }}>Current Stock</h2>
-        <div className="table-wrap">
-          <table>
-            <thead>
-              <tr>
-                <th>Item</th>
-                <th>Amount</th>
-                <th>Unit</th>
-              </tr>
-            </thead>
-            <tbody>
-              {ITEMS.map((name) => (
-                <tr key={name}>
-                  <td>{label(name)}</td>
-                  <td className="tabular">{stock ? stock[name] : 0}</td>
-                  <td>{UNITS[name]}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+        <div
+          style={{
+            display: "flex",
+            flexWrap: "wrap",
+            justifyContent: "space-between",
+            alignItems: "baseline",
+            gap: "8px",
+            marginBottom: "12px",
+          }}
+        >
+          <h2 style={{ margin: 0, fontSize: "1.1rem" }}>Current Stock</h2>
+          {!loading && stock && (
+            <span className="tabular" style={{ fontSize: "0.88rem", color: "var(--muted)" }}>
+              Enough for {smallCap} Small or {largeCap} Large packages
+            </span>
+          )}
         </div>
+        {loading ? (
+          <p style={{ color: "var(--muted)", marginBottom: 0 }}>Loading stock...</p>
+        ) : (
+          <div className="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Item</th>
+                  <th>Amount</th>
+                  <th>Unit</th>
+                </tr>
+              </thead>
+              <tbody>
+                {ITEMS.map((name) => (
+                  <tr key={name}>
+                    <td>{label(name)}</td>
+                    <td className="tabular">{stock ? stock[name] : 0}</td>
+                    <td>{UNITS[name]}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
       </section>
 
       <section className="card">

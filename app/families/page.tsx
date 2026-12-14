@@ -1,14 +1,14 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useState } from "react";
+import { AREAS, type Status } from "@/lib/ration-desk";
+import type { PublicFamily } from "@/lib/db";
 import {
-  AREAS,
-  createRationDesk,
-  maskCnic,
-  type Family,
-  type Status,
-} from "@/lib/ration-desk";
-import { loadDeskData, saveDeskData } from "@/app/lib/storage";
+  apiRegisterFamily,
+  fetchDeskSnapshot,
+  getCurrentMonth,
+} from "@/app/lib/desk-client";
 
 function formatStatus(status: Status): string {
   if (status === "not_eligible") return "not eligible";
@@ -16,58 +16,86 @@ function formatStatus(status: Status): string {
 }
 
 export default function FamiliesPage() {
-  const [families, setFamilies] = useState<Family[]>([]);
+  const [families, setFamilies] = useState<PublicFamily[]>([]);
+  const [month, setMonth] = useState("");
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [filter, setFilter] = useState<"all" | Status>("all");
+  const [query, setQuery] = useState("");
+
   const [name, setName] = useState("");
   const [cnic, setCnic] = useState("");
   const [phone, setPhone] = useState("");
   const [area, setArea] = useState<string>(AREAS[0]);
   const [members, setMembers] = useState("4");
   const [income, setIncome] = useState("20000");
-  const [feedback, setFeedback] = useState<{ ok: boolean; text: string } | null>(
-    null
-  );
+  const [feedback, setFeedback] = useState<{ ok: boolean; text: string } | null>(null);
 
   useEffect(() => {
-    const saved = loadDeskData() as { families?: Family[] } | undefined;
-    if (saved && Array.isArray(saved.families)) {
-      setFamilies(saved.families);
-    }
+    const m = getCurrentMonth();
+    setMonth(m);
+    fetchDeskSnapshot(m)
+      .then((res) => {
+        if (res.ok) setFamilies(res.snapshot.families);
+        else setFeedback({ ok: false, text: res.error });
+      })
+      .catch(() => setFeedback({ ok: false, text: "Could not load families." }))
+      .finally(() => setLoading(false));
   }, []);
 
-  function handleSubmit(e: React.FormEvent) {
+  async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
-    const desk = createRationDesk(loadDeskData());
-    const result = desk.registerFamily({
-      name,
-      cnic,
-      phone,
-      area,
-      members: Number(members),
-      income: Number(income),
-    });
+    setSaving(true);
+    setFeedback(null);
+    try {
+      const result = await apiRegisterFamily(
+        {
+          name,
+          cnic,
+          phone,
+          area,
+          members: Number(members),
+          income: Number(income),
+        },
+        month || getCurrentMonth()
+      );
 
-    if (!result.ok) {
-      setFeedback({ ok: false, text: result.error });
-      return;
+      if (!result.ok) {
+        setFeedback({ ok: false, text: result.error });
+        return;
+      }
+
+      setFamilies(result.snapshot.families);
+      setFeedback({
+        ok: true,
+        text: `Family registered. Status: ${formatStatus(result.status)}.`,
+      });
+      setName("");
+      setCnic("");
+      setPhone("");
+    } catch {
+      setFeedback({ ok: false, text: "Could not save family. Please try again." });
+    } finally {
+      setSaving(false);
     }
-
-    const updated = desk.getData() as { families: Family[] };
-    saveDeskData(updated);
-    setFamilies(updated.families);
-    setFeedback({
-      ok: true,
-      text: `Family registered. Status: ${formatStatus(result.status)}.`,
-    });
-    setName("");
-    setCnic("");
-    setPhone("");
   }
+
+  const visible = families.filter((f) => {
+    if (filter !== "all" && f.status !== filter) return false;
+    const q = query.trim().toLowerCase();
+    if (!q) return true;
+    return (
+      f.name.toLowerCase().includes(q) ||
+      f.area.toLowerCase().includes(q) ||
+      f.maskedCnic.toLowerCase().includes(q)
+    );
+  });
 
   return (
     <main>
       <h1 style={{ marginTop: 0, marginBottom: "8px" }}>Families</h1>
       <p style={{ color: "var(--muted)", marginTop: 0, marginBottom: "24px" }}>
-        Register a family and check monthly ration eligibility.
+        Register a family, check eligibility, and see this month&apos;s ration status.
       </p>
 
       <section className="card">
@@ -173,21 +201,58 @@ export default function FamiliesPage() {
           </label>
 
           <div style={{ gridColumn: "1 / -1", paddingTop: "4px" }}>
-            <button type="submit" className="btn-primary">
-              Register
+            <button type="submit" className="btn-primary" disabled={saving}>
+              {saving ? "Saving..." : "Register"}
             </button>
           </div>
         </form>
       </section>
 
       <section className="card">
-        <h2 style={{ marginTop: 0, fontSize: "1.1rem" }}>
-          Registered Families ({families.length})
-        </h2>
+        <div
+          style={{
+            display: "flex",
+            flexWrap: "wrap",
+            justifyContent: "space-between",
+            alignItems: "center",
+            gap: "12px",
+            marginBottom: "16px",
+          }}
+        >
+          <h2 style={{ margin: 0, fontSize: "1.1rem" }}>
+            Registered Families ({visible.length})
+          </h2>
 
-        {families.length === 0 ? (
+          <div style={{ display: "flex", flexWrap: "wrap", gap: "8px" }}>
+            {(["all", "eligible", "review", "not_eligible"] as const).map((status) => (
+              <button
+                key={status}
+                type="button"
+                className={filter === status ? "btn-primary" : "btn-outline"}
+                style={{ padding: "6px 12px", fontSize: "0.85rem" }}
+                onClick={() => setFilter(status)}
+              >
+                {status === "all" ? "All" : formatStatus(status)}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <div style={{ marginBottom: "16px" }}>
+          <input
+            type="search"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder="Search by name, area, or masked CNIC..."
+            aria-label="Search registered families"
+          />
+        </div>
+
+        {loading ? (
+          <p style={{ color: "var(--muted)", marginBottom: 0 }}>Loading families...</p>
+        ) : visible.length === 0 ? (
           <p style={{ color: "var(--muted)", marginBottom: 0 }}>
-            No families registered yet.
+            No families match this filter.
           </p>
         ) : (
           <div className="table-wrap">
@@ -199,16 +264,55 @@ export default function FamiliesPage() {
                   <th>Area</th>
                   <th>Members</th>
                   <th>Status</th>
+                  <th>This month ({month})</th>
                 </tr>
               </thead>
               <tbody>
-                {families.map((family) => (
-                  <tr key={family.cnic}>
+                {visible.map((family) => (
+                  <tr key={family.id}>
                     <td>{family.name}</td>
-                    <td className="tabular">{maskCnic(family.cnic)}</td>
+                    <td className="tabular">{family.maskedCnic}</td>
                     <td>{family.area}</td>
                     <td className="tabular">{family.members}</td>
-                    <td>{formatStatus(family.status)}</td>
+                    <td>
+                      {formatStatus(family.status)}
+                      {family.approvedBy && (
+                        <span
+                          style={{
+                            display: "block",
+                            fontSize: "0.75rem",
+                            color: "var(--muted)",
+                          }}
+                        >
+                          Approved by {family.approvedBy}
+                        </span>
+                      )}
+                    </td>
+                    <td>
+                      {family.thisMonthSlip ? (
+                        <Link
+                          href={`/distribute?slip=${encodeURIComponent(family.thisMonthSlip)}`}
+                          className="btn-outline tabular"
+                          style={{ display: "inline-block", fontSize: "0.82rem" }}
+                        >
+                          {family.thisMonthSlip}
+                        </Link>
+                      ) : family.status === "eligible" ? (
+                        <Link
+                          href={`/distribute?family=${family.id}`}
+                          className="btn-primary"
+                          style={{
+                            display: "inline-block",
+                            padding: "5px 10px",
+                            fontSize: "0.82rem",
+                          }}
+                        >
+                          Give ration
+                        </Link>
+                      ) : (
+                        <span style={{ color: "var(--muted)", fontSize: "0.85rem" }}>—</span>
+                      )}
+                    </td>
                   </tr>
                 ))}
               </tbody>
